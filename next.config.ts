@@ -2,11 +2,13 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   images: {
-    // 1 ano — cada imagem tem nome único (UUID), então trocar a foto gera uma
-    // URL nova e invalida o cache sozinho. Sem isso, o Vercel reconsultava o
-    // Supabase a cada 60s (padrão), multiplicando o consumo de egress do
-    // Storage à toa pra uma foto que não muda.
-    minimumCacheTTL: 31536000,
+    // A otimização de imagem do Vercel estourou a cota paga da conta (erro
+    // 402 OPTIMIZED_IMAGE_REQUEST_PAYMENT_REQUIRED), deixando fotos não
+    // cacheadas quebradas pros visitantes. Desligada: a foto é servida
+    // direto da URL de origem (bucket público do Supabase), sem depender
+    // desse serviço pago. Como o upload já redimensiona/comprime antes de
+    // guardar, o tamanho servido continua razoável mesmo sem a otimização.
+    unoptimized: true,
     remotePatterns: [
       { protocol: "https", hostname: "images.unsplash.com" },
       { protocol: "https", hostname: "*.supabase.co", pathname: "/storage/v1/object/public/**" },
