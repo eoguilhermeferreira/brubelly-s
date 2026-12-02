@@ -11,6 +11,36 @@ import { cn } from "@/lib/utils";
 
 const MAX_SIZE_BYTES = 5 * 1024 * 1024;
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_DIMENSION = 1600;
+
+/**
+ * Redimensiona (sem ampliar) e recomprime a imagem no navegador antes do
+ * upload. Fotos de celular saem com 4-8MB e resolução muito maior do que o
+ * site exibe — isso infla o arquivo guardado no Storage e o egress servido
+ * a cada visita. Mantém o formato original (PNG continua PNG, com alfa).
+ */
+async function compressImage(file: File): Promise<File> {
+  const bitmap = await createImageBitmap(file).catch(() => null);
+  if (!bitmap) return file;
+
+  const scale = Math.min(1, MAX_DIMENSION / Math.max(bitmap.width, bitmap.height));
+  const width = Math.round(bitmap.width * scale);
+  const height = Math.round(bitmap.height * scale);
+
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.drawImage(bitmap, 0, 0, width, height);
+  bitmap.close();
+
+  const quality = file.type === "image/png" ? undefined : 0.82;
+  const blob: Blob | null = await new Promise((resolve) => canvas.toBlob(resolve, file.type, quality));
+  if (!blob || blob.size >= file.size) return file;
+
+  return new File([blob], file.name, { type: file.type });
+}
 
 /** Área de arrastar-e-soltar/clicar pra fazer upload, controlada por fora (value/onChange). */
 export function ImageDropzone({
@@ -46,10 +76,12 @@ export function ImageDropzone({
       return;
     }
 
+    const optimized = await compressImage(file);
+
     const supabase = createClient();
     const { error: uploadError } = await supabase.storage
       .from("media")
-      .uploadToSignedUrl(result.path, result.token, file);
+      .uploadToSignedUrl(result.path, result.token, optimized);
 
     if (uploadError) {
       toast.error("Falha no upload da imagem. Tente novamente.");
